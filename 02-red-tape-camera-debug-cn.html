@@ -1,0 +1,1918 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Under the Wheel | 地图和车把视角</title>
+  <style>
+    :root {
+      --bg: #e8efe7;
+      --panel: #fffdf6;
+      --ink: #202822;
+      --muted: #627066;
+      --line: #222923;
+      --red: #f04438;
+      --red-dark: #b91c1c;
+      --yellow: #f5d06f;
+      --shadow: rgba(30, 42, 34, 0.18);
+      --video-bg: #111819;
+      --video-aspect: 16 / 9;
+    }
+
+    * { box-sizing: border-box; }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      font-family: Arial, "Microsoft YaHei", sans-serif;
+      background:
+        linear-gradient(90deg, rgba(32, 40, 34, 0.07) 1px, transparent 1px),
+        linear-gradient(rgba(32, 40, 34, 0.07) 1px, transparent 1px),
+        var(--bg);
+      background-size: 34px 34px;
+    }
+
+    button, input { font: inherit; }
+
+    .shell {
+      height: 100dvh;
+      display: grid;
+      grid-template-rows: minmax(0, 58fr) minmax(0, 42fr);
+      gap: 10px;
+      padding: 10px;
+      overflow: hidden;
+      justify-items: center;
+    }
+
+    .map-stage,
+    .route-panel,
+    .camera-panel,
+    .video-panel {
+      border: 3px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+      box-shadow: 7px 7px 0 var(--shadow);
+      overflow: hidden;
+    }
+
+    .map-stage {
+      width: min(100%, calc((58dvh - 112px) * 2.126));
+      justify-self: center;
+      display: grid;
+      grid-template-rows: 56px minmax(0, 1fr) 24px;
+      gap: 6px;
+      padding: 10px 12px;
+      min-height: 0;
+    }
+
+    .topbar,
+    .map-status,
+    .video-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: relative;
+      z-index: 5;
+    }
+
+    .eyebrow {
+      margin: 0 0 4px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 900;
+      text-transform: uppercase;
+    }
+
+    h1, h2, h3 { margin: 0; line-height: 1.1; }
+    h1 { font-size: 24px; }
+    h2 { font-size: 18px; }
+    h3 { font-size: 16px; }
+
+    .map-actions,
+    .button-row,
+    .choice-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button {
+      min-height: 36px;
+      border: 2px solid var(--line);
+      border-radius: 6px;
+      color: var(--ink);
+      background: #ffffff;
+      box-shadow: 3px 3px 0 var(--line);
+      cursor: pointer;
+      font-weight: 900;
+    }
+
+    button:active {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0 var(--line);
+    }
+
+    button.primary,
+    button.selected {
+      background: var(--yellow);
+    }
+
+    .icon-button {
+      width: 42px;
+      height: 38px;
+      font-size: 17px;
+    }
+
+    .text-button {
+      padding: 0 12px;
+      font-size: 13px;
+    }
+
+    .map-canvas {
+      position: relative;
+      overflow: hidden;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 1829 / 860;
+      align-self: center;
+      justify-self: center;
+      max-height: 100%;
+      min-height: 0;
+      border: 3px solid var(--line);
+      border-radius: 6px;
+      background: var(--panel);
+    }
+
+    .map-content {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1829px;
+      height: 860px;
+      transform-origin: top left;
+    }
+
+    .map-image,
+    .route-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    .map-image {
+      object-fit: fill;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .route-layer {
+      overflow: visible;
+      pointer-events: none;
+    }
+
+    #routePath {
+      fill: none;
+      stroke: var(--red);
+      stroke-width: 6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      filter:
+        drop-shadow(0 0 3px rgba(255, 255, 255, 0.92))
+        drop-shadow(0 2px 2px rgba(0, 0, 0, 0.16));
+    }
+
+    #progressPath {
+      fill: none;
+      stroke: var(--red-dark);
+      stroke-width: 3;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      marker-end: url("#routeArrow");
+      filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.9));
+    }
+
+    #routeArrow path { fill: var(--red-dark); }
+
+    .location-point {
+      position: absolute;
+      z-index: 3;
+      width: 124px;
+      min-height: 64px;
+      padding: 6px;
+      display: grid;
+      place-items: center;
+      gap: 5px;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+      cursor: pointer;
+      transform: translate(-50%, -50%);
+    }
+
+    .point-dot {
+      position: relative;
+      width: 29px;
+      height: 29px;
+      border: 4px solid var(--red);
+      border-radius: 50%;
+      background: radial-gradient(circle at 50% 50%, #ffffff 0 28%, rgba(255, 255, 255, 0.75) 30% 100%);
+      box-shadow:
+        0 0 0 4px rgba(255, 255, 255, 0.78),
+        0 4px 8px rgba(0, 0, 0, 0.28);
+    }
+
+    .point-dot::after {
+      position: absolute;
+      left: 50%;
+      bottom: -8px;
+      width: 10px;
+      height: 10px;
+      background: var(--red);
+      border-right: 3px solid #ffffff;
+      border-bottom: 3px solid #ffffff;
+      content: "";
+      transform: translateX(-50%) rotate(45deg);
+    }
+
+    .point-label {
+      max-width: 118px;
+      padding: 5px 8px;
+      border: 2px solid var(--line);
+      border-radius: 5px;
+      color: #ffffff;
+      background: rgba(32, 40, 34, 0.88);
+      font-size: 13px;
+      font-weight: 900;
+      line-height: 1.1;
+      box-shadow: 2px 2px 0 var(--line);
+      white-space: nowrap;
+    }
+
+    .location-point.selected .point-dot {
+      border-color: var(--red-dark);
+      background: radial-gradient(circle at 50% 50%, var(--yellow) 0 32%, #fff4bd 34% 100%);
+    }
+
+    .bike {
+      position: absolute;
+      z-index: 4;
+      display: grid;
+      place-items: center;
+      width: 48px;
+      height: 48px;
+      border: 3px solid var(--line);
+      border-radius: 50%;
+      background: linear-gradient(145deg, #ffffff, var(--yellow));
+      box-shadow:
+        4px 4px 0 var(--line),
+        0 0 0 4px rgba(255, 255, 255, 0.65);
+      cursor: grab;
+      transform: translate(-50%, -50%);
+      user-select: none;
+      touch-action: none;
+    }
+
+    .bike span { font-size: 27px; line-height: 1; }
+    .bike.dragging { cursor: grabbing; }
+
+    .map-status {
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 900;
+      min-height: 20px;
+      align-items: center;
+    }
+
+    .bottom-stage {
+      width: min(100%, 1400px);
+      justify-self: center;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(250px, 320px) minmax(240px, 320px) minmax(420px, 1fr);
+      gap: 10px;
+      overflow: hidden;
+    }
+
+    .route-panel,
+    .camera-panel {
+      display: grid;
+      grid-template-rows: auto auto 1fr;
+      align-content: start;
+      align-self: stretch;
+      gap: 12px;
+      padding: 14px;
+      min-height: 0;
+    }
+
+    .route-panel p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.35;
+    }
+
+    .choice-section {
+      position: relative;
+      display: grid;
+      gap: 10px;
+      align-content: start;
+    }
+
+    .route-link-svg {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      pointer-events: none;
+    }
+
+    .route-link-path {
+      fill: none;
+      stroke: var(--red);
+      stroke-width: 4;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      opacity: 0.86;
+      filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.85));
+    }
+
+    .button-row {
+      align-self: end;
+      justify-content: flex-start;
+      gap: 18px;
+      padding-top: 18px;
+    }
+
+    .destination-label {
+      margin-top: 28px;
+    }
+
+    #destinationButtons {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      margin-top: 132px;
+      position: relative;
+      z-index: 2;
+    }
+
+    .choice-section strong {
+      position: relative;
+      z-index: 1;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .choice-grid button {
+      position: relative;
+      z-index: 1;
+      flex: 1 1 96px;
+      min-height: 38px;
+      padding: 0 11px;
+      line-height: 1.1;
+      overflow-wrap: anywhere;
+    }
+
+    #destinationButtons button {
+      min-height: 42px;
+      box-shadow: 4px 4px 0 var(--line);
+      display: grid;
+      place-items: center;
+      text-align: center;
+    }
+
+    #segmentDescription {
+      margin-top: 10px;
+    }
+
+    .button-row .text-button {
+      min-width: 128px;
+      min-height: 38px;
+      padding: 0 14px;
+      box-shadow: 4px 4px 0 var(--line);
+    }
+
+    .camera-panel {
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      gap: 10px;
+    }
+
+    .camera-head,
+    .speed-readout,
+    .camera-controls,
+    .sensor-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .camera-head {
+      min-height: 40px;
+    }
+
+    .status-pill {
+      min-width: 58px;
+      padding: 5px 8px;
+      border: 2px solid var(--line);
+      border-radius: 999px;
+      background: #ffffff;
+      font-size: 11px;
+      font-weight: 900;
+      text-align: center;
+    }
+
+    .status-pill.live {
+      background: var(--yellow);
+    }
+
+    .speed-readout {
+      padding: 9px 10px;
+      border: 2px solid var(--line);
+      border-radius: 6px;
+      background: #ffffff;
+      box-shadow: 3px 3px 0 var(--line);
+    }
+
+    .speed-value {
+      font-size: 28px;
+      font-weight: 900;
+      line-height: 1;
+    }
+
+    .speed-label {
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 900;
+      text-transform: uppercase;
+    }
+
+    .camera-preview {
+      position: relative;
+      min-height: 0;
+      aspect-ratio: 4 / 3;
+      border: 3px solid var(--line);
+      border-radius: 6px;
+      overflow: hidden;
+      background:
+        linear-gradient(90deg, rgba(255,255,255,0.07) 1px, transparent 1px),
+        linear-gradient(rgba(255,255,255,0.07) 1px, transparent 1px),
+        #111819;
+      background-size: 18px 18px;
+    }
+
+    #cameraPreview,
+    #cameraOverlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    #cameraPreview {
+      object-fit: cover;
+    }
+
+    #cameraOverlay {
+      pointer-events: none;
+    }
+
+    .camera-placeholder {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 14px;
+      color: rgba(255, 255, 255, 0.72);
+      font-size: 13px;
+      font-weight: 900;
+      text-align: center;
+      pointer-events: none;
+    }
+
+    .camera-controls {
+      flex-wrap: wrap;
+    }
+
+    .camera-controls .text-button {
+      min-width: 0;
+      flex: 1 1 92px;
+      padding: 0 10px;
+    }
+
+    .sensor-stack {
+      display: grid;
+      gap: 8px;
+    }
+
+    .sensor-row {
+      font-size: 12px;
+      font-weight: 900;
+      color: var(--muted);
+    }
+
+    .sensor-row input {
+      width: 128px;
+      accent-color: var(--red);
+    }
+
+    .video-panel {
+      min-height: 0;
+      display: grid;
+      grid-template-rows: auto auto;
+      align-content: start;
+      background: var(--panel);
+      justify-self: start;
+      width: 100%;
+      max-width: 980px;
+    }
+
+    .video-head {
+      min-height: 46px;
+      padding: 10px 12px;
+      border-bottom: 3px solid var(--line);
+      color: var(--ink);
+      background: var(--yellow);
+      font-weight: 900;
+    }
+
+    .video-body {
+      position: relative;
+      min-height: 0;
+      width: 100%;
+      max-height: calc(42dvh - 62px);
+      aspect-ratio: var(--video-aspect);
+      display: grid;
+      place-items: center;
+      padding: 10px;
+      background:
+        linear-gradient(90deg, rgba(32,40,34,0.05) 1px, transparent 1px),
+        linear-gradient(rgba(32,40,34,0.05) 1px, transparent 1px),
+        #f6f4ea;
+      background-size: 24px 24px;
+    }
+
+    #handlebarVideo {
+      position: absolute;
+      inset: 10px;
+      width: calc(100% - 20px);
+      height: calc(100% - 20px);
+      object-fit: contain;
+      object-position: center center;
+      background: transparent;
+      border: 3px solid var(--line);
+      border-radius: 6px;
+    }
+
+    .placeholder {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 18px;
+      color: rgba(255, 255, 255, 0.78);
+      font-size: 15px;
+      font-weight: 900;
+      text-align: center;
+      pointer-events: none;
+    }
+
+    .file-picker {
+      width: 138px;
+      color: transparent;
+    }
+
+    .file-picker::file-selector-button {
+      border: 2px solid var(--line);
+      border-radius: 5px;
+      background: #ffffff;
+      color: var(--ink);
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    body.projector-view {
+      background: #050706;
+    }
+
+    body.projector-view .shell {
+      display: grid;
+      height: 100dvh;
+      padding: 0;
+      place-items: center;
+      background:
+        radial-gradient(circle at center, rgba(245, 208, 111, 0.12), transparent 34%),
+        #050706;
+    }
+
+    body.projector-view .map-stage,
+    body.projector-view .route-panel,
+    body.projector-view .camera-panel,
+    body.projector-view .video-head,
+    body.projector-view .placeholder {
+      display: none !important;
+    }
+
+    body.projector-view .bottom-stage,
+    body.projector-view .video-panel,
+    body.projector-view .video-body {
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+    }
+
+    body.projector-view .bottom-stage {
+      display: grid;
+      place-items: center;
+      padding: min(2vmin, 18px);
+    }
+
+    body.projector-view .video-panel {
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+      overflow: visible;
+    }
+
+    body.projector-view .video-body {
+      --wheel-size: min(96vmin, calc(100vw - 24px), calc(100dvh - 24px));
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      width: var(--wheel-size);
+      height: var(--wheel-size);
+      min-width: var(--wheel-size);
+      min-height: var(--wheel-size);
+      max-width: var(--wheel-size);
+      max-height: var(--wheel-size);
+      aspect-ratio: 1 / 1;
+      border: 5px solid #fffdf6;
+      border-radius: 50%;
+      clip-path: circle(50% at 50% 50%);
+      margin: auto;
+      transform: translate(-50%, -50%);
+      overflow: hidden;
+      background: #111819;
+      z-index: 20;
+      box-shadow:
+        0 0 0 8px rgba(32, 40, 34, 0.92),
+        0 34px 90px rgba(0, 0, 0, 0.56);
+    }
+
+    body.projector-view #handlebarVideo {
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      border-radius: 50%;
+      clip-path: circle(50% at 50% 50%);
+      object-fit: cover;
+    }
+
+    @media (max-width: 980px) {
+      .shell {
+        height: 100dvh;
+        grid-template-rows: minmax(0, 54fr) minmax(0, 46fr);
+      }
+
+      .map-canvas {
+        aspect-ratio: 1829 / 860;
+      }
+
+      .bottom-stage {
+        width: 100%;
+        grid-template-columns: minmax(230px, 300px) minmax(220px, 280px) minmax(0, 1fr);
+      }
+
+      .video-panel {
+        min-height: 0;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .shell { padding: 10px; }
+      .topbar, .map-status, .video-head {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+      h1 { font-size: 22px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <section class="map-stage" aria-label="Under the Wheel 路线地图">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Under the Wheel Route</p>
+          <h1>地图与车把视角</h1>
+        </div>
+        <div class="map-actions" aria-label="路线播放控制">
+          <button id="startButton" class="icon-button primary" type="button" title="开始">▶</button>
+          <button id="pauseButton" class="icon-button" type="button" title="暂停">Ⅱ</button>
+          <button id="resetButton" class="icon-button" type="button" title="回到起点">↺</button>
+        </div>
+      </header>
+
+      <div id="mapCanvas" class="map-canvas">
+        <div id="mapContent" class="map-content">
+          <img class="map-image" src="UnderTheWheelMap/assets/under-the-wheel-map-clean.png" alt="Under the Wheel 总平面图" />
+          <svg class="route-layer" viewBox="0 0 1829 860" aria-hidden="true">
+            <defs>
+              <marker id="routeArrow" markerWidth="16" markerHeight="16" refX="11" refY="5" orient="auto" markerUnits="strokeWidth">
+                <path d="M0,0 L11,5 L0,10 Z"></path>
+              </marker>
+            </defs>
+            <path id="routePath" d=""></path>
+            <path id="progressPath" d=""></path>
+          </svg>
+
+          <button class="location-point" type="button" data-place="teaching">
+            <span class="point-dot"></span>
+            <span class="point-label">学院教学楼</span>
+          </button>
+          <button class="location-point" type="button" data-place="main">
+            <span class="point-dot"></span>
+            <span class="point-label">主楼群</span>
+          </button>
+          <button class="location-point" type="button" data-place="canteen">
+            <span class="point-dot"></span>
+            <span class="point-label">食堂</span>
+          </button>
+          <button class="location-point" type="button" data-place="dorm">
+            <span class="point-dot"></span>
+            <span class="point-label">宿舍</span>
+          </button>
+
+          <button id="bike" class="bike" type="button" aria-label="沿路线拖动车辆">
+            <span aria-hidden="true">🚲</span>
+          </button>
+        </div>
+      </div>
+
+      <footer class="map-status">
+        <span id="routeStatus">宿舍 -> 食堂</span>
+        <span id="progressStatus">进度：0%</span>
+      </footer>
+    </section>
+
+    <section class="bottom-stage">
+      <aside class="route-panel" aria-label="起点和终点选择">
+        <div>
+          <p class="eyebrow">Route Segment</p>
+          <h2 id="segmentTitle">宿舍 到 食堂</h2>
+        </div>
+
+        <div class="choice-section">
+          <svg id="panelRouteLink" class="route-link-svg" aria-hidden="true">
+            <defs>
+              <marker id="panelRouteArrow" markerWidth="14" markerHeight="14" refX="10" refY="5" orient="auto" markerUnits="strokeWidth">
+                <path d="M0,0 L10,5 L0,10 Z" fill="#f04438"></path>
+              </marker>
+            </defs>
+            <path id="panelRoutePath" class="route-link-path" marker-end="url(#panelRouteArrow)"></path>
+          </svg>
+          <strong>宿舍</strong>
+          <div class="choice-grid">
+            <button id="directionButton" class="selected" type="button">宿舍作为起点</button>
+          </div>
+
+          <strong class="destination-label">其他三个地点</strong>
+          <div class="choice-grid" id="destinationButtons">
+            <button type="button" data-place="canteen">食堂</button>
+            <button type="button" data-place="teaching">学院教学楼</button>
+            <button type="button" data-place="main">主楼群</button>
+          </div>
+
+          <p id="segmentDescription">宿舍到食堂时显示车把视角视频，并用视频真实时长校准地图上的骑行进度。</p>
+        </div>
+
+        <div class="button-row">
+          <button id="swapButton" class="text-button" type="button">交换起点/终点</button>
+          <button id="fitButton" class="text-button" type="button">重置地图视图</button>
+        </div>
+      </aside>
+
+      <section class="camera-panel" aria-label="现实轮子摄像头检测">
+        <header class="camera-head">
+          <div>
+            <p class="eyebrow">Wheel Sensor</p>
+            <h3>现实轮速</h3>
+          </div>
+          <span id="cameraStatus" class="status-pill">待机</span>
+        </header>
+
+        <div class="camera-preview">
+          <video id="cameraPreview" muted playsinline></video>
+          <canvas id="cameraOverlay" width="320" height="240" aria-hidden="true"></canvas>
+          <div id="cameraPlaceholder" class="camera-placeholder">开启摄像头后，对准轮子上的红色布条。</div>
+        </div>
+
+        <div class="sensor-stack">
+          <div class="speed-readout">
+            <div>
+              <div class="speed-label">Playback Speed</div>
+              <div id="wheelSpeedValue" class="speed-value">0.70x</div>
+            </div>
+            <button id="cameraToggleButton" class="text-button primary" type="button">开启摄像头</button>
+          </div>
+
+          <div class="camera-controls">
+            <button id="calibrateRedButton" class="text-button" type="button">校准红色</button>
+            <button id="sensorModeButton" class="text-button selected" type="button">联动开启</button>
+            <button id="maskModeButton" class="text-button" type="button">红色遮罩</button>
+          </div>
+
+          <div id="colorProbeReadout" class="sensor-row">RGB -- / Hue -- / Sat --</div>
+
+          <label class="sensor-row">
+            <span>灵敏度</span>
+            <input id="sensitivitySlider" type="range" min="20" max="100" value="78" />
+          </label>
+
+          <label class="sensor-row">
+            <span>最高倍速</span>
+            <input id="maxSpeedSlider" type="range" min="1.5" max="8" step="0.1" value="8" />
+          </label>
+        </div>
+      </section>
+
+      <section class="video-panel" aria-label="车把视角视频播放">
+        <header class="video-head">
+          <h3>车把视角</h3>
+          <input id="handlebarInput" class="file-picker" type="file" accept="video/*,audio/*" />
+        </header>
+        <div class="video-body">
+          <video id="handlebarVideo" controls playsinline src="UnderTheWheelMap/assets/dorm-to-canteen-handlebar.mp4"></video>
+          <div id="videoPlaceholder" class="placeholder">选择有车把视频的路线后显示。也可以手动导入视频。</div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    const mapSize = { width: 1829, height: 860 };
+
+    const places = {
+      teaching: { name: "学院教学楼", x: 914, y: 326, description: "学院教学楼位于北侧建筑组旁。" },
+      main: { name: "主楼群", x: 994.33, y: 592, description: "主楼群位于中部建筑区南侧。" },
+      canteen: { name: "食堂", x: 1573, y: 592, description: "食堂位于东侧道路节点。" },
+      dorm: { name: "宿舍", x: 1743.6, y: 608.5, description: "宿舍是本工具中单独固定出来的起终点。" }
+    };
+
+    const routes = {
+      "dorm-teaching": {
+        from: "teaching",
+        to: "dorm",
+        description: "学院教学楼到宿舍采用红色标注的直达路径，不经过主楼群。",
+        videos: {
+          dorm: "车把的视角/宿舍到学院教学楼（车把视角）.mp4",
+          teaching: "车把的视角/学院教学楼到宿舍（车把视角）.mp4"
+        },
+        wheelVideos: {
+          dorm: "车轮的视角（圆形框）/宿舍到学院教学楼的车轮视角.mp4",
+          teaching: "车轮的视角（圆形框）/学院教学楼到宿舍车轮视角.mp4"
+        },
+        points: [
+          { x: 914, y: 326 },
+          { x: 918, y: 356 },
+          { x: 936, y: 402 },
+          { x: 966, y: 454 },
+          { x: 1008, y: 505 },
+          { x: 1059, y: 550 },
+          { x: 1118, y: 584 },
+          { x: 1164, y: 601 },
+          { x: 1188, y: 610 },
+          { x: 1288, y: 611 },
+          { x: 1398, y: 609 },
+          { x: 1496, y: 604 },
+          { x: 1573, y: 592 },
+          { x: 1618, y: 605 },
+          { x: 1680, y: 608 },
+          { x: 1726, y: 608 },
+          { x: 1743.6, y: 608.5 }
+        ]
+      },
+      "dorm-main": {
+        from: "main",
+        to: "dorm",
+        description: "主楼群和宿舍之间沿已标注路线前往，并显示对应方向的车把视角视频。",
+        videos: {
+          dorm: "车把的视角/宿舍到主楼群车把视角.mp4",
+          main: "车把的视角/主楼群到宿舍的车把视角.mp4"
+        },
+        wheelVideos: {
+          dorm: "车轮的视角（圆形框）/宿舍到主楼群的车轮视角.mp4",
+          main: "车轮的视角（圆形框）/主楼群到宿舍楼的车轮视角.mp4"
+        },
+        points: [
+          { x: 994.33, y: 592 },
+          { x: 1017, y: 580 },
+          { x: 1055, y: 586 },
+          { x: 1110, y: 597 },
+          { x: 1185, y: 608 },
+          { x: 1265, y: 612 },
+          { x: 1378, y: 611 },
+          { x: 1487, y: 606 },
+          { x: 1573, y: 592 },
+          { x: 1618, y: 605 },
+          { x: 1675, y: 607 },
+          { x: 1722, y: 608 },
+          { x: 1743.6, y: 608.5 }
+        ]
+      },
+      "canteen-dorm": {
+        from: "canteen",
+        to: "dorm",
+        description: "食堂到宿舍沿已录制路线前往，并显示对应车把视角视频。",
+        videos: {
+          dorm: "车把的视角/宿舍到食堂（车把视角）.mp4",
+          canteen: "车把的视角/食堂到宿舍（车把视角））.mp4"
+        },
+        wheelVideos: {
+          dorm: "车轮的视角（圆形框）/宿舍到食堂的车轮视角.mp4",
+          canteen: "车轮的视角（圆形框）/食堂到宿舍的车轮视角.mp4"
+        },
+        points: [
+          { x: 1573, y: 592 },
+          { x: 1618, y: 605 },
+          { x: 1675, y: 607 },
+          { x: 1722, y: 608 },
+          { x: 1743.6, y: 608.5 }
+        ]
+      }
+    };
+
+    const fallbackRouteSeconds = 18;
+    const mapCanvas = document.getElementById("mapCanvas");
+    const mapContent = document.getElementById("mapContent");
+    const routePath = document.getElementById("routePath");
+    const progressPath = document.getElementById("progressPath");
+    const bike = document.getElementById("bike");
+    const routeStatus = document.getElementById("routeStatus");
+    const progressStatus = document.getElementById("progressStatus");
+    const startButton = document.getElementById("startButton");
+    const pauseButton = document.getElementById("pauseButton");
+    const resetButton = document.getElementById("resetButton");
+    const swapButton = document.getElementById("swapButton");
+    const fitButton = document.getElementById("fitButton");
+    const directionButton = document.getElementById("directionButton");
+    const destinationButtons = document.getElementById("destinationButtons");
+    const panelRouteLink = document.getElementById("panelRouteLink");
+    const panelRoutePath = document.getElementById("panelRoutePath");
+    const segmentTitle = document.getElementById("segmentTitle");
+    const segmentDescription = document.getElementById("segmentDescription");
+    const handlebarVideo = document.getElementById("handlebarVideo");
+    const handlebarInput = document.getElementById("handlebarInput");
+    const videoPlaceholder = document.getElementById("videoPlaceholder");
+    const cameraPreview = document.getElementById("cameraPreview");
+    const cameraOverlay = document.getElementById("cameraOverlay");
+    const cameraPlaceholder = document.getElementById("cameraPlaceholder");
+    const cameraStatus = document.getElementById("cameraStatus");
+    const cameraToggleButton = document.getElementById("cameraToggleButton");
+    const calibrateRedButton = document.getElementById("calibrateRedButton");
+    const sensorModeButton = document.getElementById("sensorModeButton");
+    const maskModeButton = document.getElementById("maskModeButton");
+    const colorProbeReadout = document.getElementById("colorProbeReadout");
+    const sensitivitySlider = document.getElementById("sensitivitySlider");
+    const maxSpeedSlider = document.getElementById("maxSpeedSlider");
+    const wheelSpeedValue = document.getElementById("wheelSpeedValue");
+    const viewMode = new URLSearchParams(window.location.search).get("view") || "control";
+    const isProjectorView = ["projector", "display", "screen"].includes(viewMode);
+    const twinSyncKey = "under-the-wheel-twin-red-tape-sync";
+    const twinSourceId = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const twinChannel = "BroadcastChannel" in window ? new BroadcastChannel(twinSyncKey) : null;
+    const idlePlaybackRate = 0.7;
+
+    let dormAsStart = true;
+    let destination = "main";
+    let activeRoute = null;
+    let progress = 0;
+    let isPlaying = false;
+    let animationFrameId = null;
+    let lastFrameTime = 0;
+    let isDragging = false;
+    let lastDragPoint = null;
+    let lastDragTime = 0;
+    let mapScale = 1;
+    let mapOffset = { x: 0, y: 0 };
+    let manualVideoUrl = "";
+    let isApplyingRemoteState = false;
+    let lastSyncSentAt = 0;
+    let cameraStream = null;
+    let sensorLinked = true;
+    let sensorFrameId = null;
+    let sensorSpeed = 1;
+    let redCenterHistory = [];
+    let lastRedSeenAt = 0;
+    let calibratedColor = null;
+    let lastMarkerAngle = null;
+    let angularVelocity = 0;
+    let lastAngleTime = 0;
+    let showMask = true;
+
+    setup();
+
+    function setup() {
+      document.body.classList.toggle("projector-view", isProjectorView);
+      if (isProjectorView) document.title = "Under the Wheel | 投影画面";
+      handlebarVideo.controls = !isProjectorView;
+      setupMapPoints();
+      setRouteFromSelection();
+      syncMapContentScale();
+      updateSelectedButtons();
+      setupTwinSync();
+
+      window.addEventListener("resize", () => {
+        syncMapContentScale();
+        updatePanelRouteLink();
+      });
+      startButton.addEventListener("click", startRoute);
+      pauseButton.addEventListener("click", pauseRoute);
+      resetButton.addEventListener("click", resetRoute);
+      swapButton.addEventListener("click", swapDirection);
+      fitButton.addEventListener("click", syncMapContentScale);
+      directionButton.addEventListener("click", swapDirection);
+      bike.addEventListener("pointerdown", startBikeDrag);
+
+      destinationButtons.querySelectorAll("button").forEach((button) => {
+        button.addEventListener("click", () => {
+          destination = button.dataset.place;
+          setRouteFromSelection();
+        });
+      });
+
+      document.querySelectorAll(".location-point").forEach((button) => {
+        button.addEventListener("click", () => {
+          if (button.dataset.place === "dorm") {
+            swapDirection();
+          } else {
+            destination = button.dataset.place;
+            setRouteFromSelection();
+          }
+        });
+      });
+
+      handlebarInput.addEventListener("change", loadLocalVideo);
+      handlebarVideo.addEventListener("loadedmetadata", syncVideoAspect);
+      handlebarVideo.addEventListener("timeupdate", syncProgressFromVideo);
+      handlebarVideo.addEventListener("ended", pauseRoute);
+      if (!isProjectorView) setupCameraSensor();
+      requestAnimationFrame(updatePanelRouteLink);
+      broadcastTwinState("ready");
+    }
+
+    function setupMapPoints() {
+      document.querySelectorAll(".location-point").forEach((button) => {
+        const place = places[button.dataset.place];
+        button.style.left = `${place.x}px`;
+        button.style.top = `${place.y}px`;
+      });
+    }
+
+    function syncMapContentScale() {
+      const rect = mapCanvas.getBoundingClientRect();
+      const scale = Math.min(rect.width / mapSize.width, rect.height / mapSize.height);
+      mapScale = scale;
+      mapOffset = {
+        x: (rect.width - mapSize.width * scale) / 2,
+        y: (rect.height - mapSize.height * scale) / 2
+      };
+      mapContent.style.transform = `translate(${mapOffset.x}px, ${mapOffset.y}px) scale(${mapScale})`;
+      if (activeRoute) setProgress(progress, false);
+    }
+
+    function setRouteFromSelection() {
+      const fromId = dormAsStart ? "dorm" : destination;
+      const toId = dormAsStart ? destination : "dorm";
+      setRoute(fromId, toId);
+    }
+
+    function setRoute(fromId, toId) {
+      pauseRoute();
+      const nextRoute = createRoute(fromId, toId);
+      if (!nextRoute) return;
+
+      activeRoute = nextRoute;
+      progress = 0;
+      routePath.setAttribute("d", pathData(activeRoute.points));
+      segmentTitle.textContent = `${places[fromId].name} 到 ${places[toId].name}`;
+      segmentDescription.textContent = activeRoute.description;
+      routeStatus.textContent = `${places[fromId].name} -> ${places[toId].name}`;
+
+      if (activeRoute.video) {
+        if (manualVideoUrl) {
+          URL.revokeObjectURL(manualVideoUrl);
+          manualVideoUrl = "";
+        }
+        handlebarVideo.src = activeRoute.video;
+        handlebarVideo.load();
+        syncVideoAspect();
+        handlebarVideo.style.display = "block";
+        videoPlaceholder.style.display = "none";
+      } else {
+        handlebarVideo.removeAttribute("src");
+        handlebarVideo.load();
+        handlebarVideo.style.display = "none";
+        videoPlaceholder.style.display = "grid";
+        videoPlaceholder.textContent = "当前路线没有找到对应车把视频。可以用右上角按钮手动导入。";
+      }
+
+      setProgress(0);
+      updateSelectedButtons();
+      requestAnimationFrame(updatePanelRouteLink);
+      broadcastTwinState("route");
+    }
+
+    function createRoute(fromId, toId) {
+      const key = routeKey(fromId, toId);
+      const route = routes[key];
+      if (!route) return null;
+      const points = route.from === fromId ? [...route.points] : [...route.points].reverse();
+      return {
+        fromId,
+        toId,
+        points,
+        video: isProjectorView && route.wheelVideos && route.wheelVideos[fromId]
+          ? route.wheelVideos[fromId]
+          : (route.videos ? route.videos[fromId] : route.video),
+        description: route.description,
+        totalLength: routeLength(points)
+      };
+    }
+
+    function routeKey(fromId, toId) {
+      return [fromId, toId].sort().join("-");
+    }
+
+    function updateSelectedButtons() {
+      directionButton.textContent = dormAsStart ? "宿舍作为起点" : "宿舍作为终点";
+      document.querySelectorAll("[data-place]").forEach((button) => {
+        button.classList.toggle("selected", button.dataset.place === destination || button.dataset.place === "dorm");
+      });
+      requestAnimationFrame(updatePanelRouteLink);
+    }
+
+    function updatePanelRouteLink() {
+      const destinationButton = destinationButtons.querySelector(`[data-place="${destination}"]`);
+      if (!destinationButton || !panelRouteLink || !panelRoutePath) return;
+
+      const sectionRect = panelRouteLink.parentElement.getBoundingClientRect();
+      const dormRect = directionButton.getBoundingClientRect();
+      const destinationRect = destinationButton.getBoundingClientRect();
+
+      const start = {
+        x: dormRect.left + dormRect.width / 2 - sectionRect.left,
+        y: dormAsStart
+          ? dormRect.bottom - sectionRect.top
+          : dormRect.top - sectionRect.top
+      };
+      const end = {
+        x: destinationRect.left + destinationRect.width / 2 - sectionRect.left,
+        y: dormAsStart
+          ? destinationRect.top - sectionRect.top
+          : destinationRect.bottom - sectionRect.top
+      };
+      const turnY = start.y + (end.y - start.y) * 0.72;
+      const curve = `M ${start.x.toFixed(1)} ${start.y.toFixed(1)} C ${start.x.toFixed(1)} ${turnY.toFixed(1)}, ${end.x.toFixed(1)} ${turnY.toFixed(1)}, ${end.x.toFixed(1)} ${end.y.toFixed(1)}`;
+
+      panelRoutePath.setAttribute("d", dormAsStart
+        ? curve
+        : `M ${end.x.toFixed(1)} ${end.y.toFixed(1)} C ${end.x.toFixed(1)} ${turnY.toFixed(1)}, ${start.x.toFixed(1)} ${turnY.toFixed(1)}, ${start.x.toFixed(1)} ${start.y.toFixed(1)}`);
+    }
+
+    function swapDirection() {
+      dormAsStart = !dormAsStart;
+      setRouteFromSelection();
+    }
+
+    function startRoute() {
+      if (!activeRoute || !activeRoute.points.length) return;
+      if (progress >= 1) setProgress(0);
+      isPlaying = true;
+      lastFrameTime = performance.now();
+      if (handlebarVideo.src) {
+        handlebarVideo.playbackRate = sensorLinked ? sensorSpeed : 1;
+        seekVideo(progress);
+        handlebarVideo.play().catch(() => {});
+      }
+      if (animationFrameId) cancelAnimationFrame(animationFrameId);
+      animationFrameId = requestAnimationFrame(animateRoute);
+      broadcastTwinState("play");
+    }
+
+    function pauseRoute() {
+      isPlaying = false;
+      handlebarVideo.pause();
+      if (animationFrameId) {
+        cancelAnimationFrame(animationFrameId);
+        animationFrameId = null;
+      }
+      broadcastTwinState("pause");
+    }
+
+    function resetRoute() {
+      pauseRoute();
+      setProgress(0);
+      broadcastTwinState("reset");
+    }
+
+    function animateRoute(now) {
+      if (!isPlaying || isDragging) return;
+      const elapsedSeconds = (now - lastFrameTime) / 1000;
+      lastFrameTime = now;
+
+      if (handlebarVideo.src && Number.isFinite(handlebarVideo.duration) && handlebarVideo.duration > 0 && !handlebarVideo.paused) {
+        setProgress(handlebarVideo.currentTime / handlebarVideo.duration, false);
+      } else {
+        setProgress(progress + elapsedSeconds / getRouteDuration(), false);
+      }
+
+      if (progress >= 1) {
+        pauseRoute();
+        return;
+      }
+
+      animationFrameId = requestAnimationFrame(animateRoute);
+    }
+
+    function startBikeDrag(event) {
+      if (!activeRoute || !activeRoute.points.length) return;
+      isDragging = true;
+      isPlaying = false;
+      bike.classList.add("dragging");
+      bike.setPointerCapture(event.pointerId);
+      lastDragPoint = { x: event.clientX, y: event.clientY };
+      lastDragTime = performance.now();
+      handlebarVideo.pause();
+
+      bike.addEventListener("pointermove", dragBike);
+      bike.addEventListener("pointerup", stopBikeDrag);
+      bike.addEventListener("pointercancel", stopBikeDrag);
+    }
+
+    function dragBike(event) {
+      if (!isDragging) return;
+      const now = performance.now();
+      const currentPoint = { x: event.clientX, y: event.clientY };
+      const dragDistance = distanceBetween(lastDragPoint, currentPoint);
+      const dragSeconds = Math.max((now - lastDragTime) / 1000, 0.016);
+      const rate = clamp((dragDistance / dragSeconds) / 220, 0.25, 10);
+
+      setProgress(getProgressFromPointer(event), true);
+      handlebarVideo.playbackRate = rate;
+      routeStatus.textContent = `${places[activeRoute.fromId].name} -> ${places[activeRoute.toId].name} | ${rate.toFixed(2)}x`;
+
+      lastDragPoint = currentPoint;
+      lastDragTime = now;
+    }
+
+    function stopBikeDrag(event) {
+      isDragging = false;
+      bike.classList.remove("dragging");
+      bike.releasePointerCapture(event.pointerId);
+      bike.removeEventListener("pointermove", dragBike);
+      bike.removeEventListener("pointerup", stopBikeDrag);
+      bike.removeEventListener("pointercancel", stopBikeDrag);
+    }
+
+    function setProgress(nextProgress, shouldSeekVideo = true) {
+      if (!activeRoute || !activeRoute.points.length) return;
+      progress = clamp(nextProgress, 0, 1);
+      const currentPoint = pointAtProgress(activeRoute.points, progress);
+      const partialPoints = routeToProgress(activeRoute.points, progress);
+
+      placeBikeAt(currentPoint);
+      progressPath.setAttribute("d", pathData(partialPoints));
+      progressStatus.textContent = `进度：${Math.round(progress * 100)}%`;
+      if (shouldSeekVideo) seekVideo(progress);
+      broadcastTwinState("progress", true);
+    }
+
+    function syncProgressFromVideo() {
+      if (isDragging || !Number.isFinite(handlebarVideo.duration) || handlebarVideo.duration <= 0) return;
+      if (!handlebarVideo.paused) setProgress(handlebarVideo.currentTime / handlebarVideo.duration, false);
+    }
+
+    function seekVideo(amount) {
+      if (!handlebarVideo.src || !Number.isFinite(handlebarVideo.duration) || handlebarVideo.duration <= 0) return;
+      const targetTime = amount * handlebarVideo.duration;
+      if (Math.abs(handlebarVideo.currentTime - targetTime) > 0.08) {
+        handlebarVideo.currentTime = targetTime;
+      }
+    }
+
+    function loadLocalVideo(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      if (manualVideoUrl) URL.revokeObjectURL(manualVideoUrl);
+      manualVideoUrl = URL.createObjectURL(file);
+      handlebarVideo.src = manualVideoUrl;
+      handlebarVideo.load();
+      handlebarVideo.style.display = "block";
+      videoPlaceholder.style.display = "none";
+      setProgress(progress);
+      broadcastTwinState("manual-video");
+    }
+
+    function syncVideoAspect() {
+      if (!handlebarVideo.videoWidth || !handlebarVideo.videoHeight) return;
+      document.documentElement.style.setProperty("--video-aspect", `${handlebarVideo.videoWidth} / ${handlebarVideo.videoHeight}`);
+    }
+
+    function setupCameraSensor() {
+      updateSensorSpeed(idlePlaybackRate);
+      cameraToggleButton.addEventListener("click", toggleCamera);
+      calibrateRedButton.addEventListener("click", () => {
+        if (!cameraStream || !cameraPreview.videoWidth) {
+          cameraStatus.textContent = "先开摄像头";
+          return;
+        }
+        calibratedColor = sampleCenterColor();
+        if (!calibratedColor.isUsableRed) {
+          cameraStatus.textContent = `采样太暗/不红 R${Math.round(calibratedColor.red)} G${Math.round(calibratedColor.green)} B${Math.round(calibratedColor.blue)}`;
+          calibratedColor = null;
+          return;
+        }
+        cameraStatus.textContent = `采样 H${Math.round(calibratedColor.hue)} S${calibratedColor.saturation.toFixed(2)}`;
+        cameraStatus.classList.add("live");
+      });
+      sensorModeButton.addEventListener("click", () => {
+        sensorLinked = !sensorLinked;
+        sensorModeButton.textContent = sensorLinked ? "联动开启" : "联动关闭";
+        sensorModeButton.classList.toggle("selected", sensorLinked);
+        if (!sensorLinked) updateSensorSpeed(idlePlaybackRate);
+      });
+      maskModeButton.classList.toggle("selected", showMask);
+      maskModeButton.addEventListener("click", () => {
+        showMask = !showMask;
+        maskModeButton.classList.toggle("selected", showMask);
+      });
+      maxSpeedSlider.addEventListener("input", () => updateSensorSpeed(sensorSpeed));
+    }
+
+    async function toggleCamera() {
+      if (cameraStream) {
+        stopCamera();
+        return;
+      }
+
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "environment" },
+          audio: false
+        });
+        cameraPreview.srcObject = cameraStream;
+        await cameraPreview.play();
+        cameraPlaceholder.style.display = "none";
+        cameraToggleButton.textContent = "关闭摄像头";
+        cameraStatus.textContent = "检测中";
+        cameraStatus.classList.add("live");
+        redCenterHistory = [];
+        lastMarkerAngle = null;
+        angularVelocity = 0;
+        lastAngleTime = 0;
+        sensorFrameId = requestAnimationFrame(scanCameraFrame);
+      } catch (error) {
+        cameraStatus.textContent = "未授权";
+        cameraStatus.classList.remove("live");
+      }
+    }
+
+    function stopCamera() {
+      if (sensorFrameId) cancelAnimationFrame(sensorFrameId);
+      sensorFrameId = null;
+      if (cameraStream) {
+        cameraStream.getTracks().forEach((track) => track.stop());
+        cameraStream = null;
+      }
+      cameraPreview.srcObject = null;
+      cameraPlaceholder.style.display = "grid";
+      cameraToggleButton.textContent = "开启摄像头";
+      cameraStatus.textContent = "待机";
+      cameraStatus.classList.remove("live");
+      updateSensorSpeed(idlePlaybackRate);
+      drawCameraOverlay(null);
+    }
+
+    function scanCameraFrame() {
+      if (!cameraStream || !cameraPreview.videoWidth) {
+        sensorFrameId = requestAnimationFrame(scanCameraFrame);
+        return;
+      }
+
+      const ctx = cameraOverlay.getContext("2d", { willReadFrequently: true });
+      const width = cameraOverlay.width;
+      const height = cameraOverlay.height;
+      ctx.drawImage(cameraPreview, 0, 0, width, height);
+      const frame = ctx.getImageData(0, 0, width, height);
+      updateColorProbe(frame.data, width, height);
+      const target = detectRedMarker(frame.data, width, height);
+      drawCameraOverlay(target, frame.data);
+
+      if (target) {
+        const now = performance.now();
+        lastRedSeenAt = now;
+        const spin = updateAngularVelocity(target, now, width, height);
+        const sensitivity = Number(sensitivitySlider.value) / 100;
+        const maxSpeed = Number(maxSpeedSlider.value);
+        const nextSpeed = idlePlaybackRate + spin * (3.8 + sensitivity * 12.4);
+        cameraStatus.textContent = `圈内锁定 ${target.amount}`;
+        updateSensorSpeed(clamp(nextSpeed, idlePlaybackRate, maxSpeed));
+      } else {
+        cameraStatus.textContent = performance.now() - lastRedSeenAt < 500 ? "追踪中" : "未识别红色";
+        if (performance.now() - lastRedSeenAt > 500) {
+          lastMarkerAngle = null;
+          angularVelocity *= 0.86;
+          lastAngleTime = 0;
+          updateSensorSpeed(idlePlaybackRate);
+        }
+      }
+
+      sensorFrameId = requestAnimationFrame(scanCameraFrame);
+    }
+
+    function detectRedMarker(data, width, height) {
+      const sensitivity = Number(sensitivitySlider.value) / 100;
+      const stride = 2;
+      const cellsX = Math.ceil(width / stride);
+      const cellsY = Math.ceil(height / stride);
+      const mask = new Uint8Array(cellsX * cellsY);
+
+      for (let y = 0; y < height; y += stride) {
+        for (let x = 0; x < width; x += stride) {
+          if (!isInsideWheelRegion(x, y, width, height)) continue;
+          const index = (y * width + x) * 4;
+          if (isTapePixel(data[index], data[index + 1], data[index + 2], sensitivity)) {
+            mask[Math.floor(y / stride) * cellsX + Math.floor(x / stride)] = 1;
+          }
+        }
+      }
+
+      return largestMaskBlob(mask, cellsX, cellsY, stride);
+    }
+
+    function isInsideWheelRegion(x, y, width, height) {
+      const centerX = width / 2;
+      const centerY = height / 2;
+      const radius = Math.min(width, height) * 0.44;
+      const dx = x - centerX;
+      const dy = y - centerY;
+      return dx * dx + dy * dy <= radius * radius;
+    }
+
+    function isTapePixel(red, green, blue, sensitivity) {
+      const max = Math.max(red, green, blue);
+      const min = Math.min(red, green, blue);
+      const chroma = max - min;
+      const saturation = max === 0 ? 0 : chroma / max;
+      const hue = rgbToHue(red, green, blue, max, chroma);
+      const redHue = hue <= 28 || hue >= 342;
+      const redDominant = red >= green + 28 && red >= blue + 24 && red > green * 1.22 && red > blue * 1.14;
+      const visibleEnough = red >= 82 && max >= 82 && saturation >= 0.34;
+      if (!visibleEnough) return false;
+
+      if (calibratedColor) {
+        const hueDistance = circularHueDistance(hue, calibratedColor.hue);
+        const hueLimit = 10 + sensitivity * 24;
+        const valueRatio = max / Math.max(calibratedColor.value, 1);
+        const similarValue = valueRatio > 0.55 && valueRatio < 1.9;
+        return similarValue && hueDistance < hueLimit && saturation > Math.max(0.28, calibratedColor.saturation * 0.62) && redDominant;
+      }
+
+      return visibleEnough && redHue && redDominant;
+    }
+
+    function largestMaskBlob(mask, width, height, stride) {
+      const visited = new Uint8Array(mask.length);
+      let best = null;
+
+      for (let start = 0; start < mask.length; start += 1) {
+        if (!mask[start] || visited[start]) continue;
+        const queue = [start];
+        visited[start] = 1;
+        let count = 0;
+        let xSum = 0;
+        let ySum = 0;
+
+        for (let cursor = 0; cursor < queue.length; cursor += 1) {
+          const current = queue[cursor];
+          const x = current % width;
+          const y = Math.floor(current / width);
+          count += 1;
+          xSum += x * stride + stride / 2;
+          ySum += y * stride + stride / 2;
+
+          const neighbors = [current - 1, current + 1, current - width, current + width];
+          for (const next of neighbors) {
+            if (next < 0 || next >= mask.length || visited[next] || !mask[next]) continue;
+            if ((next === current - 1 && x === 0) || (next === current + 1 && x === width - 1)) continue;
+            visited[next] = 1;
+            queue.push(next);
+          }
+        }
+
+        if (!best || count > best.amount) {
+          best = { x: xSum / count, y: ySum / count, amount: count };
+        }
+      }
+
+      if (!best || best.amount < 5) return null;
+      return best;
+    }
+
+    function sampleCenterColor() {
+      const ctx = cameraOverlay.getContext("2d", { willReadFrequently: true });
+      const width = cameraOverlay.width;
+      const height = cameraOverlay.height;
+      ctx.drawImage(cameraPreview, 0, 0, width, height);
+      const size = 34;
+      const left = Math.round(width / 2 - size / 2);
+      const top = Math.round(height / 2 - size / 2);
+      const sample = ctx.getImageData(left, top, size, size).data;
+      let red = 0;
+      let green = 0;
+      let blue = 0;
+      let count = 0;
+
+      for (let index = 0; index < sample.length; index += 4) {
+        red += sample[index];
+        green += sample[index + 1];
+        blue += sample[index + 2];
+        count += 1;
+      }
+
+      red /= count;
+      green /= count;
+      blue /= count;
+      const max = Math.max(red, green, blue);
+      const min = Math.min(red, green, blue);
+      const chroma = max - min;
+      const saturation = max === 0 ? 0 : chroma / max;
+      return {
+        red,
+        green,
+        blue,
+        hue: rgbToHue(red, green, blue, max, chroma),
+        saturation,
+        value: max,
+        isUsableRed: red >= 82 && red >= green + 28 && red >= blue + 24 && saturation >= 0.34
+      };
+    }
+
+    function rgbToHue(red, green, blue, max, chroma) {
+      if (chroma === 0) return 0;
+      let hue = 0;
+      if (max === red) {
+        hue = ((green - blue) / chroma) % 6;
+      } else if (max === green) {
+        hue = (blue - red) / chroma + 2;
+      } else {
+        hue = (red - green) / chroma + 4;
+      }
+      return (hue * 60 + 360) % 360;
+    }
+
+    function circularHueDistance(a, b) {
+      const diff = Math.abs(a - b) % 360;
+      return Math.min(diff, 360 - diff);
+    }
+
+    function updateAngularVelocity(target, now, width, height) {
+      const center = { x: width / 2, y: height / 2 };
+      const angle = Math.atan2(target.y - center.y, target.x - center.x);
+
+      if (lastMarkerAngle !== null && lastAngleTime) {
+        const elapsed = Math.max((now - lastAngleTime) / 1000, 0.016);
+        let delta = angle - lastMarkerAngle;
+        if (delta > Math.PI) delta -= Math.PI * 2;
+        if (delta < -Math.PI) delta += Math.PI * 2;
+        const instant = Math.abs(delta) / (Math.PI * 2) / elapsed;
+        angularVelocity = angularVelocity * 0.78 + instant * 0.22;
+      }
+
+      lastMarkerAngle = angle;
+      lastAngleTime = now;
+      return clamp(angularVelocity, 0, 2.8);
+    }
+
+    function estimateMarkerMotion(points) {
+      if (points.length < 2) return 0;
+      let motion = 0;
+      for (let index = 1; index < points.length; index += 1) {
+        motion += distanceBetween(points[index - 1], points[index]);
+      }
+      const elapsed = Math.max((points[points.length - 1].time - points[0].time) / 1000, 0.1);
+      return clamp((motion / elapsed) / 320, 0, 1);
+    }
+
+    function updateColorProbe(data, width, height) {
+      const size = 18;
+      const left = Math.round(width / 2 - size / 2);
+      const top = Math.round(height / 2 - size / 2);
+      let red = 0;
+      let green = 0;
+      let blue = 0;
+      let count = 0;
+
+      for (let y = top; y < top + size; y += 1) {
+        for (let x = left; x < left + size; x += 1) {
+          const index = (y * width + x) * 4;
+          red += data[index];
+          green += data[index + 1];
+          blue += data[index + 2];
+          count += 1;
+        }
+      }
+
+      red = Math.round(red / count);
+      green = Math.round(green / count);
+      blue = Math.round(blue / count);
+      const max = Math.max(red, green, blue);
+      const min = Math.min(red, green, blue);
+      const chroma = max - min;
+      const hue = rgbToHue(red, green, blue, max, chroma);
+      const saturation = max === 0 ? 0 : chroma / max;
+      const redLike = red >= 82 && red >= green + 28 && red >= blue + 24 && saturation >= 0.34;
+      colorProbeReadout.textContent = `RGB ${red},${green},${blue} / H ${Math.round(hue)} / S ${saturation.toFixed(2)} / ${redLike ? "像红色" : "不像红色"}`;
+    }
+
+    function drawRedMask(ctx, data, width, height) {
+      if (!showMask) return;
+      const sensitivity = Number(sensitivitySlider.value) / 100;
+      ctx.save();
+      ctx.fillStyle = "rgba(255, 0, 0, 0.68)";
+      for (let y = 0; y < height; y += 4) {
+        for (let x = 0; x < width; x += 4) {
+          if (!isInsideWheelRegion(x, y, width, height)) continue;
+          const index = (y * width + x) * 4;
+          if (isTapePixel(data[index], data[index + 1], data[index + 2], sensitivity)) {
+            ctx.fillRect(x, y, 4, 4);
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawCameraOverlay(target, frameData) {
+      const ctx = cameraOverlay.getContext("2d");
+      ctx.clearRect(0, 0, cameraOverlay.width, cameraOverlay.height);
+      if (frameData) drawRedMask(ctx, frameData, cameraOverlay.width, cameraOverlay.height);
+      ctx.strokeStyle = "rgba(245, 208, 111, 0.88)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(18, 18, cameraOverlay.width - 36, cameraOverlay.height - 36);
+      const centerX = cameraOverlay.width / 2;
+      const centerY = cameraOverlay.height / 2;
+      const wheelRadius = Math.min(cameraOverlay.width, cameraOverlay.height) * 0.44;
+      ctx.strokeStyle = "rgba(245, 208, 111, 0.78)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, wheelRadius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(255, 253, 246, 0.78)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(centerX - 18, centerY);
+      ctx.lineTo(centerX + 18, centerY);
+      ctx.moveTo(centerX, centerY - 18);
+      ctx.lineTo(centerX, centerY + 18);
+      ctx.stroke();
+      if (!target) return;
+      ctx.fillStyle = "rgba(17, 24, 25, 0.72)";
+      ctx.fillRect(12, 12, 118, 25);
+      ctx.fillStyle = "#fffdf6";
+      ctx.font = "bold 12px Arial";
+      ctx.fillText(`lock: ${target.amount}`, 22, 29);
+      ctx.strokeStyle = "rgba(240, 68, 56, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(centerX, centerY);
+      ctx.lineTo(target.x, target.y);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(target.x, target.y, 18, 0, Math.PI * 2);
+      ctx.strokeStyle = "#f04438";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(target.x, target.y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = "#f04438";
+      ctx.fill();
+    }
+
+    function updateSensorSpeed(nextSpeed) {
+      const maxSpeed = Number(maxSpeedSlider.value || 8);
+      sensorSpeed = clamp(nextSpeed, idlePlaybackRate, maxSpeed);
+      wheelSpeedValue.textContent = `${sensorSpeed.toFixed(2)}x`;
+      if (sensorLinked && !isProjectorView) {
+        handlebarVideo.playbackRate = sensorSpeed;
+        broadcastTwinState("speed", true);
+      }
+    }
+
+    function setupTwinSync() {
+      if (twinChannel) {
+        twinChannel.addEventListener("message", (event) => applyTwinState(event.data));
+      }
+
+      window.addEventListener("storage", (event) => {
+        if (event.key !== twinSyncKey || !event.newValue) return;
+        try {
+          applyTwinState(JSON.parse(event.newValue));
+        } catch (error) {
+          // Ignore malformed sync messages from older tabs.
+        }
+      });
+    }
+
+    function broadcastTwinState(action, throttled = false) {
+      if (isApplyingRemoteState || !activeRoute) return;
+      const now = performance.now();
+      if (throttled && now - lastSyncSentAt < 260) return;
+      lastSyncSentAt = now;
+
+      const state = {
+        type: "under-wheel-state",
+        sourceId: twinSourceId,
+        action,
+        fromId: activeRoute.fromId,
+        toId: activeRoute.toId,
+        progress,
+        isPlaying,
+        playbackRate: Number.isFinite(handlebarVideo.playbackRate) ? handlebarVideo.playbackRate : 1,
+        currentTime: Number.isFinite(handlebarVideo.currentTime) ? handlebarVideo.currentTime : 0,
+        sentAt: Date.now()
+      };
+
+      if (twinChannel) twinChannel.postMessage(state);
+      try {
+        localStorage.setItem(twinSyncKey, JSON.stringify(state));
+      } catch (error) {
+        // Storage can be unavailable in some private browsing modes.
+      }
+    }
+
+    function applyTwinState(state) {
+      if (!state || state.type !== "under-wheel-state" || state.sourceId === twinSourceId) return;
+      if (!state.fromId || !state.toId) return;
+
+      isApplyingRemoteState = true;
+      try {
+        if (!activeRoute || activeRoute.fromId !== state.fromId || activeRoute.toId !== state.toId) {
+          setRoute(state.fromId, state.toId);
+        }
+
+        if (Number.isFinite(state.progress)) {
+          setProgress(state.progress, true);
+        }
+
+        if (Number.isFinite(state.currentTime) && Math.abs(handlebarVideo.currentTime - state.currentTime) > 0.25) {
+          handlebarVideo.currentTime = state.currentTime;
+        }
+
+        if (Number.isFinite(state.playbackRate)) {
+          handlebarVideo.playbackRate = clamp(state.playbackRate, 0.25, 8);
+        }
+
+        if (state.action === "play" || state.isPlaying) {
+          isPlaying = true;
+          handlebarVideo.play().catch(() => {});
+        } else if (state.action === "pause" || state.action === "reset") {
+          isPlaying = false;
+          handlebarVideo.pause();
+        }
+
+        if (state.action === "reset") {
+          setProgress(0, true);
+        }
+      } finally {
+        isApplyingRemoteState = false;
+      }
+    }
+
+    function getRouteDuration() {
+      if (Number.isFinite(handlebarVideo.duration) && handlebarVideo.duration > 0) return handlebarVideo.duration;
+      return fallbackRouteSeconds;
+    }
+
+    function getProgressFromPointer(event) {
+      const rect = mapContent.getBoundingClientRect();
+      const pointer = {
+        x: ((event.clientX - rect.left) / rect.width) * mapSize.width,
+        y: ((event.clientY - rect.top) / rect.height) * mapSize.height
+      };
+
+      let bestLength = 0;
+      let walked = 0;
+      let bestDistance = Infinity;
+
+      for (let index = 0; index < activeRoute.points.length - 1; index += 1) {
+        const from = activeRoute.points[index];
+        const to = activeRoute.points[index + 1];
+        const projection = projectPointOnSegment(pointer, from, to);
+        if (projection.distance < bestDistance) {
+          bestDistance = projection.distance;
+          bestLength = walked + projection.amount * distanceBetween(from, to);
+        }
+        walked += distanceBetween(from, to);
+      }
+
+      return activeRoute.totalLength === 0 ? 0 : bestLength / activeRoute.totalLength;
+    }
+
+    function pointAtProgress(points, amount) {
+      const targetLength = routeLength(points) * amount;
+      let walked = 0;
+      for (let index = 0; index < points.length - 1; index += 1) {
+        const from = points[index];
+        const to = points[index + 1];
+        const segmentLength = distanceBetween(from, to);
+        if (walked + segmentLength >= targetLength) {
+          const segmentAmount = segmentLength === 0 ? 0 : (targetLength - walked) / segmentLength;
+          return interpolate(from, to, segmentAmount);
+        }
+        walked += segmentLength;
+      }
+      return points[points.length - 1];
+    }
+
+    function routeToProgress(points, amount) {
+      const targetLength = routeLength(points) * amount;
+      const result = [points[0]];
+      let walked = 0;
+      for (let index = 0; index < points.length - 1; index += 1) {
+        const from = points[index];
+        const to = points[index + 1];
+        const segmentLength = distanceBetween(from, to);
+        if (walked + segmentLength >= targetLength) {
+          const segmentAmount = segmentLength === 0 ? 0 : (targetLength - walked) / segmentLength;
+          result.push(interpolate(from, to, segmentAmount));
+          return result;
+        }
+        result.push(to);
+        walked += segmentLength;
+      }
+      return result;
+    }
+
+    function projectPointOnSegment(point, from, to) {
+      const vector = { x: to.x - from.x, y: to.y - from.y };
+      const lengthSquared = vector.x * vector.x + vector.y * vector.y;
+      const rawAmount = lengthSquared === 0
+        ? 0
+        : ((point.x - from.x) * vector.x + (point.y - from.y) * vector.y) / lengthSquared;
+      const amount = clamp(rawAmount, 0, 1);
+      const projected = interpolate(from, to, amount);
+      return { amount, distance: distanceBetween(point, projected) };
+    }
+
+    function placeBikeAt(point) {
+      bike.style.left = `${point.x}px`;
+      bike.style.top = `${point.y}px`;
+    }
+
+    function pathData(points) {
+      if (!points.length) return "";
+      return points
+        .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`)
+        .join(" ");
+    }
+
+    function routeLength(points) {
+      return points.reduce((total, point, index) => {
+        if (index === 0) return 0;
+        return total + distanceBetween(points[index - 1], point);
+      }, 0);
+    }
+
+    function interpolate(from, to, amount) {
+      return {
+        x: from.x + (to.x - from.x) * amount,
+        y: from.y + (to.y - from.y) * amount
+      };
+    }
+
+    function distanceBetween(a, b) {
+      if (!a || !b) return 0;
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    }
+
+    function clamp(value, min, max) {
+      return Math.min(Math.max(value, min), max);
+    }
+  </script>
+</body>
+</html>
