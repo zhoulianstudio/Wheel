@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
@@ -405,8 +405,9 @@
     }
 
     .camera-panel {
-      grid-template-rows: auto minmax(0, 1fr) auto;
-      gap: 10px;
+      grid-template-rows: auto auto minmax(0, 1fr);
+      align-content: start;
+      gap: 8px;
     }
 
     .camera-head,
@@ -439,7 +440,8 @@
     }
 
     .speed-readout {
-      padding: 9px 10px;
+      min-height: 52px;
+      padding: 6px 8px;
       border: 2px solid var(--line);
       border-radius: 6px;
       background: #ffffff;
@@ -461,8 +463,10 @@
 
     .camera-preview {
       position: relative;
-      min-height: 0;
-      aspect-ratio: 4 / 3;
+      width: min(100%, 176px);
+      aspect-ratio: 1 / 1;
+      justify-self: center;
+      align-self: start;
       border: 3px solid var(--line);
       border-radius: 6px;
       overflow: hidden;
@@ -503,21 +507,27 @@
     }
 
     .camera-controls {
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
     }
 
     .camera-controls .text-button {
       min-width: 0;
-      flex: 1 1 92px;
-      padding: 0 10px;
+      height: 34px;
+      flex: 1 1 0;
+      padding: 0 8px;
+      font-size: 12px;
+      white-space: nowrap;
     }
 
     .sensor-stack {
       display: grid;
-      gap: 8px;
+      align-content: start;
+      min-height: 0;
+      gap: 7px;
     }
 
     .sensor-row {
+      min-height: 20px;
       font-size: 12px;
       font-weight: 900;
       color: var(--muted);
@@ -729,7 +739,7 @@
 
       <div id="mapCanvas" class="map-canvas">
         <div id="mapContent" class="map-content">
-          <img class="map-image" src="file:///C:/Users/17273/OneDrive/Desktop/UnderTheWheelMap/assets/under-the-wheel-map-clean.png" alt="Under the Wheel 总平面图" />
+          <img class="map-image" src="UnderTheWheelMap/assets/under-the-wheel-map-clean.png" alt="Under the Wheel 总平面图" />
           <svg class="route-layer" viewBox="0 0 1829 860" aria-hidden="true">
             <defs>
               <marker id="routeArrow" markerWidth="16" markerHeight="16" refX="11" refY="5" orient="auto" markerUnits="strokeWidth">
@@ -817,7 +827,7 @@
 
         <div class="camera-preview">
           <video id="cameraPreview" muted playsinline></video>
-          <canvas id="cameraOverlay" width="320" height="240" aria-hidden="true"></canvas>
+          <canvas id="cameraOverlay" width="320" height="320" aria-hidden="true"></canvas>
           <div id="cameraPlaceholder" class="camera-placeholder">开启摄像头后，对准轮子上的红色布条。</div>
         </div>
 
@@ -856,7 +866,7 @@
           <input id="handlebarInput" class="file-picker" type="file" accept="video/*,audio/*" />
         </header>
         <div class="video-body">
-          <video id="handlebarVideo" controls playsinline src="file:///C:/Users/17273/OneDrive/Desktop/UnderTheWheelMap/assets/dorm-to-canteen-handlebar.mp4"></video>
+          <video id="handlebarVideo" controls playsinline src="UnderTheWheelMap/assets/dorm-to-canteen-handlebar.mp4"></video>
           <div id="videoPlaceholder" class="placeholder">选择有车把视频的路线后显示。也可以手动导入视频。</div>
         </div>
       </section>
@@ -879,12 +889,12 @@
         to: "dorm",
         description: "学院教学楼到宿舍采用红色标注的直达路径，不经过主楼群。",
         videos: {
-          dorm: "file:///C:/Users/17273/OneDrive/Desktop/车把的视角/宿舍到学院教学楼（车把视角）.mp4",
-          teaching: "file:///C:/Users/17273/OneDrive/Desktop/车把的视角/学院教学楼到宿舍（车把视角）.mp4"
+          dorm: "车把的视角/宿舍到学院教学楼（车把视角）.mp4",
+          teaching: "车把的视角/学院教学楼到宿舍（车把视角）.mp4"
         },
         wheelVideos: {
-          dorm: "file:///C:/Users/17273/OneDrive/Desktop/车轮的视角（圆形框）/宿舍到学院教学楼的车轮视角.mp4",
-          teaching: "file:///C:/Users/17273/OneDrive/Desktop/车轮的视角（圆形框）/学院教学楼到宿舍车轮视角.mp4"
+          dorm: "车轮的视角（圆形框）/宿舍到学院教学楼的车轮视角.mp4",
+          teaching: "车轮的视角（圆形框）/学院教学楼到宿舍车轮视角.mp4"
         },
         points: [
           { x: 914, y: 326 },
@@ -911,12 +921,12 @@
         to: "dorm",
         description: "主楼群和宿舍之间沿已标注路线前往，并显示对应方向的车把视角视频。",
         videos: {
-          dorm: "file:///C:/Users/17273/OneDrive/Desktop/车把的视角/宿舍到主楼群车把视角.mp4",
-          main: "file:///C:/Users/17273/OneDrive/Desktop/车把的视角/主楼群到宿舍的车把视角.mp4"
+          dorm: "车把的视角/宿舍到主楼群车把视角.mp4",
+          main: "车把的视角/主楼群到宿舍的车把视角.mp4"
         },
         wheelVideos: {
-          dorm: "file:///C:/Users/17273/OneDrive/Desktop/车轮的视角（圆形框）/宿舍到主楼群的车轮视角.mp4",
-          main: "file:///C:/Users/17273/OneDrive/Desktop/车轮的视角（圆形框）/主楼群到宿舍楼的车轮视角.mp4"
+          dorm: "车轮的视角（圆形框）/宿舍到主楼群的车轮视角.mp4",
+          main: "车轮的视角（圆形框）/主楼群到宿舍楼的车轮视角.mp4"
         },
         points: [
           { x: 994.33, y: 592 },
@@ -939,12 +949,12 @@
         to: "dorm",
         description: "食堂到宿舍沿已录制路线前往，并显示对应车把视角视频。",
         videos: {
-          dorm: "file:///C:/Users/17273/OneDrive/Desktop/车把的视角/宿舍到食堂（车把视角）.mp4",
-          canteen: "file:///C:/Users/17273/OneDrive/Desktop/车把的视角/食堂到宿舍（车把视角））.mp4"
+          dorm: "车把的视角/宿舍到食堂（车把视角）.mp4",
+          canteen: "车把的视角/食堂到宿舍（车把视角））.mp4"
         },
         wheelVideos: {
-          dorm: "file:///C:/Users/17273/OneDrive/Desktop/车轮的视角（圆形框）/宿舍到食堂的车轮视角.mp4",
-          canteen: "file:///C:/Users/17273/OneDrive/Desktop/车轮的视角（圆形框）/食堂到宿舍的车轮视角.mp4"
+          dorm: "车轮的视角（圆形框）/宿舍到食堂的车轮视角.mp4",
+          canteen: "车轮的视角（圆形框）/食堂到宿舍的车轮视角.mp4"
         },
         points: [
           { x: 1573, y: 592 },

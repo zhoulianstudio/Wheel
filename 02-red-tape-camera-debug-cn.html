@@ -405,8 +405,9 @@
     }
 
     .camera-panel {
-      grid-template-rows: auto minmax(0, 1fr) auto;
-      gap: 10px;
+      grid-template-rows: auto auto minmax(0, 1fr);
+      align-content: start;
+      gap: 8px;
     }
 
     .camera-head,
@@ -439,7 +440,8 @@
     }
 
     .speed-readout {
-      padding: 9px 10px;
+      min-height: 52px;
+      padding: 6px 8px;
       border: 2px solid var(--line);
       border-radius: 6px;
       background: #ffffff;
@@ -461,8 +463,10 @@
 
     .camera-preview {
       position: relative;
-      min-height: 0;
-      aspect-ratio: 4 / 3;
+      width: min(100%, 176px);
+      aspect-ratio: 1 / 1;
+      justify-self: center;
+      align-self: start;
       border: 3px solid var(--line);
       border-radius: 6px;
       overflow: hidden;
@@ -503,21 +507,27 @@
     }
 
     .camera-controls {
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
     }
 
     .camera-controls .text-button {
       min-width: 0;
-      flex: 1 1 92px;
-      padding: 0 10px;
+      height: 34px;
+      flex: 1 1 0;
+      padding: 0 8px;
+      font-size: 12px;
+      white-space: nowrap;
     }
 
     .sensor-stack {
       display: grid;
-      gap: 8px;
+      align-content: start;
+      min-height: 0;
+      gap: 7px;
     }
 
     .sensor-row {
+      min-height: 20px;
       font-size: 12px;
       font-weight: 900;
       color: var(--muted);
@@ -817,7 +827,7 @@
 
         <div class="camera-preview">
           <video id="cameraPreview" muted playsinline></video>
-          <canvas id="cameraOverlay" width="320" height="240" aria-hidden="true"></canvas>
+          <canvas id="cameraOverlay" width="320" height="320" aria-hidden="true"></canvas>
           <div id="cameraPlaceholder" class="camera-placeholder">开启摄像头后，对准轮子上的红色布条。</div>
         </div>
 
